@@ -41,6 +41,8 @@ Any of these opens the model in your browser:
 | File | Purpose |
 | --- | --- |
 | [index.html](index.html) | The entire app — markup, styles, and canvas rendering/physics in one file |
+| [shoulder.html](shoulder.html) | Side model, same single-file style: posterior view of the left shoulder — triceps long head slipping into the lat line, quadrilateral space closing on the axillary nerve, rear-delt weakness readout |
+| [chain.html](chain.html) | Companion to shoulder.html: full-body compensation chain — posterior oblique sling (L lat → R glute), right QL overload, anterior pelvic tilt / lumbar arch, L hip internal rotation → pigeon toe, chicken neck |
 | [Posture.bat](Posture.bat) | One-click launcher (opens index.html in the default browser) |
 | [launcher.cs](launcher.cs) | Optional C# launcher; compiles to an exe that opens index.html next to it |
 

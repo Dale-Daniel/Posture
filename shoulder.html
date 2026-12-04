@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shoulder Slip — Quadrilateral Space Model</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #1a222d;
+    --panel-2: #212c3a;
+    --text: #e7eef6;
+    --muted: #8fa3b8;
+    --accent: #4db6ff;
+    --good: #35d07f;
+    --bad: #ff5d5d;
+    --warn: #ffb64d;
+    --line: #2c3a4c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+    height: 100vh;
+    overflow: hidden;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  canvas { display: block; border-radius: 8px; background: linear-gradient(#101822, #0b1119); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    flex: 1 1 320px;
+    min-width: 310px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  .row label { width: 110px; color: var(--muted); font-weight: 600; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row .val { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #04121f; border-color: var(--accent); font-weight: 700; }
+  .readout {
+    background: var(--panel-2);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 12px;
+  }
+  .stat { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .stat:last-child { border-bottom: 0; }
+  .stat span:first-child { color: var(--muted); }
+  .stat .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+  .pill.good { background: rgba(53,208,127,.15); color: var(--good); }
+  .pill.warn { background: rgba(255,182,77,.15); color: var(--warn); }
+  .pill.bad  { background: rgba(255,93,93,.15); color: var(--bad); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .checks { display: flex; gap: 16px; margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
+  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  details.fine { margin: 12px 0 4px; }
+  details.fine summary {
+    cursor: pointer;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  details.fine summary:hover { color: var(--accent); }
+  .story { font-size: 13px; color: var(--muted); margin-top: 12px; border-left: 3px solid var(--line); padding-left: 10px; }
+  .story b { color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="cv" width="860" height="780"></canvas>
+  </div>
+
+  <div class="panel">
+    <h1>Shoulder slip — posterior view, left shoulder</h1>
+    <div class="hint">Triceps long head drifting into the lat line, the quadrilateral space closing,
+    and what that does to the axillary nerve and rear delt. Schematic — for intuition, not diagnosis.</div>
+
+    <h2>Posture collapse</h2>
+    <div class="row">
+      <label>Years slumped</label>
+      <input type="range" id="master" min="0" max="1" step="0.01" value="0">
+      <div class="val" id="masterVal">0.0 y</div>
+    </div>
+
+    <div class="presets">
+      <button id="pHealthy" class="primary">Healthy</button>
+      <button id="pDesk">Years at desk</button>
+      <button id="pYours">Your left shoulder</button>
+      <button id="pStretch">After stretching</button>
+    </div>
+
+    <details class="fine">
+      <summary>Fine control</summary>
+      <div class="row"><label>Protraction</label><input type="range" id="prot" min="0" max="1" step="0.01" value="0"><div class="val" id="protVal">0%</div></div>
+      <div class="row"><label>Downward rot.</label><input type="range" id="rot" min="0" max="1" step="0.01" value="0"><div class="val" id="rotVal">0%</div></div>
+      <div class="row"><label>Triceps drift</label><input type="range" id="drift" min="0" max="1" step="0.01" value="0"><div class="val" id="driftVal">0%</div></div>
+      <div class="row"><label>Guarding</label><input type="range" id="guard" min="0" max="1" step="0.01" value="0"><div class="val" id="guardVal">0%</div></div>
+      <div class="hint">The big slider drives all four. Protraction slides the scapula off the spine; downward
+      rotation tips the socket (and the triceps origin) down and in; drift bows the long-head belly into the
+      lat; guarding thickens the teres muscles that form the roof and floor of the space.</div>
+    </details>
+
+    <h2>Readout</h2>
+    <div class="readout">
+      <div class="stat"><span>Quadrilateral space</span><span class="num" id="qsArea">100%</span></div>
+      <div class="stat"><span>Axillary nerve</span><span class="pill good" id="nervePill">Clear</span></div>
+      <div class="stat"><span>Rear delt drive</span><span class="num" id="deltOut">100%</span></div>
+      <div class="stat"><span>Triceps ↔ lat interface</span><span class="pill good" id="adhPill">Gliding</span></div>
+    </div>
+
+    <h2>View</h2>
+    <div class="checks">
+      <label><input type="checkbox" id="showLabels" checked> Labels</label>
+      <label><input type="checkbox" id="showDelt" checked> Rear delt</label>
+      <label><input type="checkbox" id="showLat" checked> Lat</label>
+    </div>
+    <div class="legend">
+      <span><i style="background:#c9d4df"></i>Bone</span>
+      <span><i style="background:#b34d4d"></i>Teres minor / major</span>
+      <span><i style="background:#d98f4a"></i>Triceps long head</span>
+      <span><i style="background:#6a4db3"></i>Lat</span>
+      <span><i style="background:#4db6ff"></i>Rear delt</span>
+      <span><i style="background:#ffd24d"></i>Axillary nerve</span>
+    </div>
+
+    <div class="story" id="story">
+      <b>Healthy:</b> the long head of the triceps drops straight down from its anchor just under the socket.
+      Teres minor above, teres major below, humerus outside, triceps inside — the gap between them is the
+      quadrilateral space, and the axillary nerve rides through it on its way to the rear delt.
+    </div>
+  </div>
+
+<script>
+"use strict";
+/* Shoulder slip model — posterior view of the LEFT shoulder.
+   Posterior view preserves sides: the arm is on the LEFT of the canvas, the spine on the RIGHT,
+   so "medial" = +x. All soft tissue hangs off two frames:
+     - the scapula frame (translates with protraction, rotates about the spine-root with downward rotation)
+     - the humerus frame (head follows the glenoid; the shaft always hangs plumb).
+   The quadrilateral space quad is computed from explicit parameter formulas and the muscle bands are
+   drawn through those same edge points, so the readout numbers and the picture can't disagree. */
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const DPR = window.devicePixelRatio || 1;
+const W = 860, H = 780;
+cv.width = W * DPR; cv.height = H * DPR;
+cv.style.width = W + "px"; cv.style.height = H + "px";
+ctx.scale(DPR, DPR);
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const P = (x, y) => ({ x, y });
+
+/* ---------- parameters ---------- */
+const params = { prot: 0, rot: 0, drift: 0, guard: 0 };
+const WEIGHTS = { prot: 1.0, rot: 1.0, drift: 0.95, guard: 0.85 };
+const PRESETS = {
+  healthy: { prot: 0,    rot: 0,    drift: 0,    guard: 0 },
+  desk:    { prot: 0.70, rot: 0.70, drift: 0.50, guard: 0.60 },
+  yours:   { prot: 0.85, rot: 0.90, drift: 1.00, guard: 0.90 },
+  stretch: { prot: 0.35, rot: 0.30, drift: 0.10, guard: 0.25 },
+};
+
+/* ---------- layout: every drawn point derives from params ---------- */
+function layout(p) {
+  const L = {};
+  const prot = p.prot, rot = p.rot, drift = p.drift, guard = p.guard;
+
+  // Scapula frame: pivot at the root of the scapular spine.
+  const PIV = P(640, 212);
+  const tx = -36 * prot, ty = 12 * prot + 6 * rot;
+  const th = -0.24 * rot;            // canvas y is down: negative angle tips the glenoid DOWN
+  const cs = Math.cos(th), sn = Math.sin(th);
+  const sc = (x, y) => P(PIV.x + (x - PIV.x) * cs - (y - PIV.y) * sn + tx,
+                         PIV.y + (x - PIV.x) * sn + (y - PIV.y) * cs + ty);
+
+  L.SA  = sc(630, 156);   // superior angle
+  L.SPR = sc(646, 208);   // spine root (medial end of scapular spine)
+  L.SPM = sc(560, 190);   // spine midpoint (rear delt origin)
+  L.ACR = sc(468, 160);   // acromion
+  L.ACT = sc(446, 174);   // acromion tip
+  L.GT  = sc(472, 192);   // glenoid top
+  L.G   = sc(478, 216);   // glenoid centre
+  L.IG  = sc(490, 246);   // infraglenoid tubercle — triceps long head origin
+  L.IA  = sc(652, 428);   // inferior angle
+  L.TMo = sc(548, 302);   // teres minor origin (upper lateral border)
+  L.TJo = sc(636, 404);   // teres major origin (near inferior angle)
+
+  // Humerus: head follows the glenoid, shaft hangs plumb regardless of scapula.
+  const Hd = P(L.G.x - 28, L.G.y + 2);       // head centre
+  L.Hd = Hd; L.headR = 31;
+  L.shaftTop = P(Hd.x - 4, Hd.y + 26);
+  L.shaftBot = P(Hd.x - 16, Hd.y + 496);
+  L.shaftW = 10.5;
+  const shaftXat = y => lerp(L.shaftTop.x, L.shaftBot.x,
+                             (y - L.shaftTop.y) / (L.shaftBot.y - L.shaftTop.y));
+  L.shaftXat = shaftXat;
+  L.GTub = P(Hd.x + 14, Hd.y - 16);          // greater tubercle (teres minor insertion)
+  L.Dt = P(shaftXat(Hd.y + 196) - L.shaftW, Hd.y + 196);  // deltoid tuberosity (lateral edge)
+
+  /* Quadrilateral space — explicit, so the squeeze direction is guaranteed.
+     Healthy: ~27 wide x 44 tall. Guarding + downward rotation stack the teres edges together;
+     drift pulls the long head medially (away — that's the slip), rotation swings its origin in. */
+  const qsTop = Hd.y + 56 + guard * 8 + rot * 9;          // teres minor's lower edge, moving DOWN
+  const qsBot = Hd.y + 100 - guard * 9 - rot * 6;         // teres major's upper edge, moving UP
+  const qsL   = shaftXat((qsTop + qsBot) / 2) + L.shaftW; // shaft medial edge
+  const qsR   = L.IG.x + 4 - guard * 5 + drift * 5;       // long head's lateral edge
+  L.qs = { top: qsTop, bot: Math.max(qsBot, qsTop + 4), left: qsL, right: Math.max(qsR, qsL + 4) };
+  L.qsArea = (L.qs.bot - L.qs.top) * (L.qs.right - L.qs.left);
+  L.nerve = P((L.qs.left + L.qs.right) / 2, (L.qs.top + L.qs.bot) / 2);
+  L.clearance = Math.min(L.nerve.y - L.qs.top, L.qs.bot - L.nerve.y,
+                         L.nerve.x - L.qs.left, L.qs.right - L.nerve.x);
+
+  // Teres minor: origin -> through the QS top edge -> greater tubercle. Width grows with guarding.
+  L.tmW = 15 + guard * 7;
+  L.tmMid = P(L.qs.right + 6, L.qs.top - L.tmW / 2);  // centreline passes so its lower edge IS qs.top
+  // Teres major: origin -> through the QS bottom edge -> medial shaft.
+  L.tjW = 24 + guard * 9;
+  L.tjMid = P(L.qs.right + 8, L.qs.bot + L.tjW / 2);
+  L.TJi = P(shaftXat(Hd.y + 118) + 2, Hd.y + 118);    // insertion (disappears anterior to shaft)
+
+  // Triceps long head: origin IG, upper segment forms the QS medial border, belly bows medially with drift.
+  L.lhW0 = 13 + guard * 4;                  // tendon width at the space
+  L.lhWB = 27 + guard * 7;                  // belly width
+  const lhTopX = L.qs.right + L.lhW0 / 2;   // centreline so its lateral edge IS qs.right
+  L.lhPts = [
+    P(L.IG.x, L.IG.y),
+    P(lhTopX, (L.qs.top + L.qs.bot) / 2),
+    P(lhTopX + 6 + drift * 30, Hd.y + 165),             // the belly drifting toward the lat
+    P(lhTopX + 2 + drift * 22, Hd.y + 255),
+    P(shaftXat(Hd.y + 400) + 14, Hd.y + 400),
+    P(shaftXat(Hd.y + 470) + 10, Hd.y + 470),           // olecranon direction
+  ];
+
+  // Lat: converges on the posterior axillary fold just below teres major.
+  L.latFold = P(shaftXat(Hd.y + 150) + 16, Hd.y + 150);
+  L.latTop = [P(742, 452), P(640, 404), L.latFold];
+  L.latBot = [P(742, 708), P(588, 620), P(L.latFold.x - 4, L.latFold.y + 34)];
+
+  // Adhesion: how far the long-head belly presses into the lat/teres-major line.
+  const bellyMedial = L.lhPts[2].x + L.lhWB / 2;
+  L.adh = clamp01((bellyMedial - (L.latFold.x + 34)) / 30) * clamp01(drift);
+  L.adhAt = P((bellyMedial + L.latFold.x) / 2 + 4, Hd.y + 160);
+
+  // Rear delt: origin along the scapular spine, over the shoulder, down to the tuberosity.
+  L.deltPath = [L.SPM, L.ACR, P(Hd.x - 30, Hd.y - 36), P(Hd.x - 46, Hd.y + 40),
+                P(Hd.x - 38, Hd.y + 130), L.Dt, P(Hd.x + 2, Hd.y + 96), P(Hd.x + 16, Hd.y + 10)];
+  return L;
+}
+
+const HEALTHY_AREA = layout({ prot: 0, rot: 0, drift: 0, guard: 0 }).qsArea;
+const HEALTHY_CLEAR = layout({ prot: 0, rot: 0, drift: 0, guard: 0 }).clearance;
+
+function metrics(L) {
+  const areaPct = L.qsArea / HEALTHY_AREA;
+  const weak = clamp01((1 - L.clearance / HEALTHY_CLEAR) * 1.15);
+  const deltOut = 1 - 0.72 * clamp01(weak * 1.25);
+  return { areaPct, weak: clamp01(weak), deltOut, adh: L.adh };
+}
+
+/* ---------- drawing helpers ---------- */
+function samplePoly(pts, n) {
+  // Catmull-Rom through pts, n samples — smooth centrelines from few control points.
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1) * (pts.length - 1);
+    const k = Math.min(pts.length - 2, Math.floor(t));
+    const u = t - k;
+    const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];
+    const cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+    out.push(P(cr(p0.x, p1.x, p2.x, p3.x), cr(p0.y, p1.y, p2.y, p3.y)));
+  }
+  return out;
+}
+
+function band(pts, w0, w1, fill, opts = {}) {
+  // Tapered muscle band along a smooth centreline.
+  const s = samplePoly(pts, 28);
+  const left = [], right = [];
+  for (let i = 0; i < s.length; i++) {
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)];
+    let nx = -(b.y - a.y), ny = b.x - a.x;
+    const m = Math.hypot(nx, ny) || 1; nx /= m; ny /= m;
+    const t = i / (s.length - 1);
+    const w = (opts.wMid !== undefined && t > 0.2 && t < 0.8)
+      ? lerp(opts.wMid, lerp(w0, w1, t), Math.abs(t - 0.5) * 2) : lerp(w0, w1, t);
+    left.push(P(s[i].x + nx * w / 2, s[i].y + ny * w / 2));
+    right.push(P(s[i].x - nx * w / 2, s[i].y - ny * w / 2));
+  }
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  left.forEach(q => ctx.lineTo(q.x, q.y));
+  right.slice().reverse().forEach(q => ctx.lineTo(q.x, q.y));
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // fibre hint
+  if (!opts.noFibre) {
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,.07)";
+    for (let f = 1; f <= 3; f++) {
+      ctx.beginPath();
+      s.forEach((q, i) => {
+        const a = s[Math.max(0, i - 1)], b2 = s[Math.min(s.length - 1, i + 1)];
+        let nx = -(b2.y - a.y), ny = b2.x - a.x;
+        const m = Math.hypot(nx, ny) || 1;
+        const off = (f - 2) * 6;
+        i ? ctx.lineTo(q.x + nx / m * off, q.y + ny / m * off) : ctx.moveTo(q.x + nx / m * off, q.y + ny / m * off);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function labelAt(text, ax, ay, lx, ly, color) {
+  ctx.strokeStyle = "rgba(143,163,184,.55)";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(lx, ly); ctx.stroke();
+  ctx.fillStyle = color || "#c7d4e2";
+  ctx.font = "12px Segoe UI, system-ui, sans-serif";
+  ctx.textAlign = lx < ax ? "right" : "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, lx + (lx < ax ? -4 : 4), ly);
+  ctx.textAlign = "left";
+}
+
+/* ---------- scene ---------- */
+function draw() {
+  const L = layout(params);
+  const m = metrics(L);
+  ctx.clearRect(0, 0, W, H);
+
+  // backdrop: spine + ribs
+  ctx.fillStyle = "#1c2531";
+  ctx.fillRect(734, 48, 18, 690);
+  ctx.fillStyle = "#243043";
+  for (let y = 70; y < 730; y += 34) ctx.fillRect(728, y, 30, 7);
+  ctx.strokeStyle = "rgba(201,212,223,.10)";
+  ctx.lineWidth = 7;
+  for (let r = 0; r < 5; r++) {
+    ctx.beginPath();
+    ctx.ellipse(742, 250 + r * 62, 300, 46 + r * 6, 0, Math.PI * 0.62, Math.PI * 0.97);
+    ctx.stroke();
+  }
+
+  // scapula body
+  ctx.fillStyle = "#aeb9c6";
+  ctx.strokeStyle = "#7d8a99";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(L.SA.x, L.SA.y);
+  ctx.quadraticCurveTo(L.SPR.x + 8, (L.SA.y + L.SPR.y) / 2, L.IA.x, L.IA.y);        // medial border
+  ctx.quadraticCurveTo((L.IA.x + L.IG.x) / 2 - 14, (L.IA.y + L.IG.y) / 2 + 10, L.IG.x, L.IG.y); // lateral border
+  ctx.quadraticCurveTo(L.G.x - 8, L.G.y, L.GT.x, L.GT.y);                           // glenoid rim
+  ctx.quadraticCurveTo((L.GT.x + L.SA.x) / 2 - 20, L.SA.y + 6, L.SA.x, L.SA.y);     // superior border
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // scapular spine + acromion
+  ctx.strokeStyle = "#c9d4df"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(L.SPR.x, L.SPR.y); ctx.lineTo(L.ACR.x, L.ACR.y); ctx.lineTo(L.ACT.x, L.ACT.y); ctx.stroke();
+  ctx.lineCap = "butt";
+
+  // humerus
+  ctx.fillStyle = "#c9d4df"; ctx.strokeStyle = "#8d9aa9"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(L.Hd.x, L.Hd.y, L.headR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(L.GTub.x, L.GTub.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(L.shaftTop.x - L.shaftW, L.shaftTop.y);
+  ctx.lineTo(L.shaftBot.x - L.shaftW, L.shaftBot.y);
+  ctx.lineTo(L.shaftBot.x + L.shaftW, L.shaftBot.y);
+  ctx.lineTo(L.shaftTop.x + L.shaftW, L.shaftTop.y);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // lat — deepest sheet, sweeping to the posterior axillary fold
+  if (ui.showLat.checked) {
+    ctx.beginPath();
+    const lt = samplePoly(L.latTop, 20), lb = samplePoly(L.latBot, 20);
+    ctx.moveTo(lt[0].x, lt[0].y);
+    lt.forEach(q => ctx.lineTo(q.x, q.y));
+    lb.slice().reverse().forEach(q => ctx.lineTo(q.x, q.y));
+    ctx.closePath();
+    const g = ctx.createLinearGradient(742, 500, L.latFold.x, L.latFold.y);
+    g.addColorStop(0, "rgba(106,77,179,.28)");
+    g.addColorStop(1, "rgba(106,77,179,.62)");
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = "rgba(106,77,179,.8)"; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+
+  // teres major (long head passes superficial to it -> draw first)
+  band([L.TJo, L.tjMid, L.TJi], L.tjW * 0.9, L.tjW * 0.75, "#a84a4a", { wMid: L.tjW });
+  // triceps long head
+  band(L.lhPts, L.lhW0, 15, "#d98f4a", { wMid: L.lhWB });
+  // lateral head hint, merging below
+  band([P(L.Dt.x + 4, L.Dt.y - 56), P(L.shaftXat(L.Hd.y + 300) - 2, L.Hd.y + 300), L.lhPts[4]],
+       13, 10, "rgba(217,143,74,.45)", { noFibre: true });
+  // teres minor (superficial to the long head origin -> draw after)
+  band([L.TMo, L.tmMid, L.GTub], L.tmW * 0.95, L.tmW * 0.7, "#b85555", { wMid: L.tmW });
+
+  // adhesion patch: long-head belly stuck to the lat / teres major line
+  if (m.adh > 0.12) {
+    ctx.save();
+    ctx.translate(L.adhAt.x, L.adhAt.y);
+    ctx.rotate(-0.5);
+    const aw = 16 + m.adh * 22, ah = 30 + m.adh * 34;
+    ctx.beginPath(); ctx.ellipse(0, 0, aw, ah, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,93,93,${0.14 + m.adh * 0.18})`; ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = `rgba(255,120,120,${0.5 + m.adh * 0.4})`; ctx.lineWidth = 1.4;
+    for (let k = -3; k <= 3; k++) {
+      ctx.beginPath(); ctx.moveTo(-aw, k * 9 - aw); ctx.lineTo(aw, k * 9 + aw); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // quadrilateral space + axillary nerve
+  const q = L.qs;
+  ctx.fillStyle = "rgba(10,14,20,.78)";
+  ctx.fillRect(q.left, q.top, q.right - q.left, q.bot - q.top);
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = m.weak > 0.5 ? "rgba(255,93,93,.9)" : "rgba(231,238,246,.65)";
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(q.left, q.top, q.right - q.left, q.bot - q.top);
+  ctx.setLineDash([]);
+
+  const nerveCol = m.weak > 0.5 ? "#ff5d5d" : (m.weak > 0.2 ? "#ffb64d" : "#ffd24d");
+  ctx.strokeStyle = nerveCol; ctx.lineWidth = 2.5; ctx.lineJoin = "round";
+  ctx.beginPath();  // from deep/inferomedial, through the space, wrapping laterally to the delt
+  ctx.moveTo(q.right + 26, q.bot + 36);
+  ctx.quadraticCurveTo(q.right + 6, q.bot + 6, L.nerve.x, L.nerve.y);
+  ctx.quadraticCurveTo(q.left - 8, q.top - 2, L.Hd.x - 24, L.Hd.y + 34);
+  ctx.stroke();
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(L.Hd.x - 24, L.Hd.y + 34); ctx.quadraticCurveTo(L.Hd.x - 44, L.Hd.y + 26, L.Hd.x - 40, L.Hd.y + 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(L.Hd.x - 24, L.Hd.y + 34); ctx.quadraticCurveTo(L.Hd.x - 44, L.Hd.y + 56, L.Hd.x - 36, L.Hd.y + 92); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(L.nerve.x, L.nerve.y); ctx.lineTo(L.GTub.x + 4, L.GTub.y + 16) ; ctx.stroke(); // twig to teres minor
+  if (m.weak > 0.5) { ctx.shadowColor = "#ff5d5d"; ctx.shadowBlur = 10; }
+  ctx.fillStyle = nerveCol;
+  ctx.beginPath(); ctx.arc(L.nerve.x, L.nerve.y, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ff7b7b";
+  ctx.beginPath(); ctx.arc(L.nerve.x + 7, L.nerve.y + 5, 3, 0, Math.PI * 2); ctx.fill(); // artery
+
+  // rear delt — translucent, desaturating as it weakens
+  if (ui.showDelt.checked) {
+    const dp = samplePoly(L.deltPath, 40);
+    ctx.beginPath();
+    ctx.moveTo(dp[0].x, dp[0].y);
+    dp.forEach(p2 => ctx.lineTo(p2.x, p2.y));
+    ctx.closePath();
+    const alpha = lerp(0.34, 0.14, m.weak);
+    const r2 = Math.round(lerp(77, 150, m.weak)), g2 = Math.round(lerp(182, 160, m.weak)), b2 = Math.round(lerp(255, 170, m.weak));
+    ctx.fillStyle = `rgba(${r2},${g2},${b2},${alpha})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${r2},${g2},${b2},${alpha + 0.3})`;
+    ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = `rgba(${r2},${g2},${b2},.95)`;
+    ctx.font = "700 13px Segoe UI, system-ui, sans-serif";
+    ctx.fillText(Math.round(m.deltOut * 100) + "%", L.Hd.x - 56, L.Hd.y + 56);
+  }
+
+  // orientation inset
+  drawInset(L);
+
+  // labels
+  if (ui.showLabels.checked) {
+    labelAt("scapula", L.SA.x + 24, L.SA.y + 40, 700, 118);
+    labelAt("teres minor", (L.TMo.x + L.tmMid.x) / 2, (L.TMo.y + L.tmMid.y) / 2, 648, 262, "#e0a3a3");
+    labelAt("teres major", (L.TJo.x + L.tjMid.x) / 2 + 10, (L.TJo.y + L.tjMid.y) / 2 + 6, 668, 382, "#e0a3a3");
+    labelAt("triceps long head", L.lhPts[2].x + 6, L.lhPts[2].y + 30, 620, 528, "#eab086");
+    if (ui.showLat.checked) labelAt("lat (post. axillary fold)", (L.latFold.x + 742) / 2, (L.latFold.y + 500) / 2 + 20, 600, 660, "#b19ae0");
+    labelAt("quadrilateral space", L.qs.left, (L.qs.top + L.qs.bot) / 2, 300, 140, "#e7eef6");
+    labelAt("axillary nerve", L.nerve.x - 4, L.nerve.y + 2, 150, 330, nerveCol);
+    if (ui.showDelt.checked) labelAt("rear delt", L.Hd.x - 50, L.Hd.y + 10, 155, 195, "#8fc8f5");
+    if (m.adh > 0.12) labelAt("adhesion", L.adhAt.x + 6, L.adhAt.y + 6, 270, 600, "#ff8a8a");
+    labelAt("triceps origin (infraglenoid)", L.IG.x, L.IG.y, 250, 70, "#eab086");
+  }
+
+  // footer tag
+  ctx.fillStyle = "rgba(143,163,184,.7)";
+  ctx.font = "11px Segoe UI, system-ui, sans-serif";
+  ctx.fillText("posterior view · left shoulder · schematic", 14, H - 12);
+
+  updatePanel(m);
+}
+
+function drawInset(L) {
+  const x0 = 16, y0 = 16, w = 118, h = 150;
+  ctx.fillStyle = "rgba(16,24,34,.9)";
+  ctx.strokeStyle = "var(--line)";
+  ctx.strokeStyle = "#2c3a4c";
+  ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 8); ctx.fill(); ctx.stroke();
+  const cx = x0 + w / 2;
+  ctx.fillStyle = "#39465a";
+  ctx.beginPath(); ctx.arc(cx, y0 + 26, 11, 0, Math.PI * 2); ctx.fill();       // head (from behind)
+  ctx.beginPath(); ctx.roundRect(cx - 26, y0 + 40, 52, 62, 10); ctx.fill();    // torso
+  ctx.beginPath(); ctx.roundRect(cx - 40, y0 + 44, 12, 56, 6); ctx.fill();     // left arm (left side: posterior view)
+  ctx.beginPath(); ctx.roundRect(cx + 28, y0 + 44, 12, 56, 6); ctx.fill();     // right arm
+  ctx.beginPath(); ctx.roundRect(cx - 20, y0 + 104, 16, 36, 6); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(cx + 4, y0 + 104, 16, 36, 6); ctx.fill();
+  ctx.strokeStyle = "#4db6ff"; ctx.lineWidth = 1.5;
+  ctx.strokeRect(cx - 44, y0 + 38, 36, 40);                                    // zoom box: left shoulder
+  ctx.fillStyle = "#8fa3b8"; ctx.font = "10px Segoe UI, system-ui, sans-serif";
+  ctx.fillText("you, from behind", x0 + 14, y0 + h - 8);
+}
+
+/* ---------- panel wiring ---------- */
+const ui = {};
+["master", "prot", "rot", "drift", "guard", "showLabels", "showDelt", "showLat"].forEach(id => ui[id] = document.getElementById(id));
+const vals = { master: masterVal, prot: protVal, rot: rotVal, drift: driftVal, guard: guardVal };
+
+function setParams(p, fromMaster) {
+  Object.assign(params, p);
+  ["prot", "rot", "drift", "guard"].forEach(k => {
+    ui[k].value = params[k];
+    vals[k].textContent = Math.round(params[k] * 100) + "%";
+  });
+  if (fromMaster !== undefined) {
+    ui.master.value = fromMaster;
+    vals.master.textContent = (fromMaster * 8).toFixed(1) + " y";
+  }
+  draw();
+}
+
+ui.master.addEventListener("input", () => {
+  const t = +ui.master.value;
+  setParams({ prot: t * WEIGHTS.prot, rot: t * WEIGHTS.rot, drift: t * WEIGHTS.drift, guard: t * WEIGHTS.guard }, t);
+});
+["prot", "rot", "drift", "guard"].forEach(k => ui[k].addEventListener("input", () => {
+  params[k] = +ui[k].value;
+  vals[k].textContent = Math.round(params[k] * 100) + "%";
+  draw();
+}));
+["showLabels", "showDelt", "showLat"].forEach(k => ui[k].addEventListener("change", draw));
+
+let anim = null;
+function animateTo(target, masterShown) {
+  cancelAnimationFrame(anim);
+  const from = { ...params }, fromM = +ui.master.value;
+  const t0 = performance.now(), dur = 750;
+  const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const step = now => {
+    const u = ease(clamp01((now - t0) / dur));
+    const p = {};
+    for (const k in target) p[k] = lerp(from[k], target[k], u);
+    setParams(p, lerp(fromM, masterShown, u));
+    if (u < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+
+const STORIES = {
+  healthy: "<b>Healthy:</b> the long head of the triceps drops straight down from its anchor just under the socket. Teres minor above, teres major below, humerus outside, triceps inside — the gap between them is the quadrilateral space, and the axillary nerve rides through it on its way to the rear delt.",
+  desk: "<b>Years at desk:</b> the scapula slides off the spine and tips down. The triceps origin swings in and down with it, the teres muscles thicken and stack together, and the space starts to close around the nerve.",
+  yours: "<b>Your left shoulder:</b> the long-head belly has drifted all the way onto the lat line and stuck there (hatched patch). The space is pinched, the axillary nerve is compromised, and the rear delt it supplies is down to a fraction of its drive — the weakness you felt.",
+  stretch: "<b>After stretching:</b> the adhesion is released and the belly glides back; the scapula partly re-seats. The space reopens and the nerve recovers — rear delt drive comes back. Residual protraction is the bit posture work still has to fix.",
+};
+document.getElementById("pHealthy").onclick = () => { story.innerHTML = STORIES.healthy; animateTo(PRESETS.healthy, 0); };
+document.getElementById("pDesk").onclick    = () => { story.innerHTML = STORIES.desk;    animateTo(PRESETS.desk, 0.7); };
+document.getElementById("pYours").onclick   = () => { story.innerHTML = STORIES.yours;   animateTo(PRESETS.yours, 0.95); };
+document.getElementById("pStretch").onclick = () => { story.innerHTML = STORIES.stretch; animateTo(PRESETS.stretch, 0.28); };
+
+function updatePanel(m) {
+  qsArea.textContent = Math.round(m.areaPct * 100) + "%";
+  qsArea.style.color = m.areaPct < 0.55 ? "var(--bad)" : (m.areaPct < 0.8 ? "var(--warn)" : "var(--good)");
+  deltOut.textContent = Math.round(m.deltOut * 100) + "%";
+  deltOut.style.color = m.deltOut < 0.6 ? "var(--bad)" : (m.deltOut < 0.85 ? "var(--warn)" : "var(--good)");
+  const np = nervePill;
+  if (m.weak > 0.5)      { np.textContent = "Compressed"; np.className = "pill bad"; }
+  else if (m.weak > 0.2) { np.textContent = "Irritated";  np.className = "pill warn"; }
+  else                   { np.textContent = "Clear";      np.className = "pill good"; }
+  const ap = adhPill;
+  if (m.adh > 0.55)      { ap.textContent = "Stuck";   ap.className = "pill bad"; }
+  else if (m.adh > 0.12) { ap.textContent = "Tacky";   ap.className = "pill warn"; }
+  else                   { ap.textContent = "Gliding"; ap.className = "pill good"; }
+}
+
+draw();
+</script>
+</body>
+</html>

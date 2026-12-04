@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Compensation Chain — Shoulder Slip, Downstream</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #1a222d;
+    --panel-2: #212c3a;
+    --text: #e7eef6;
+    --muted: #8fa3b8;
+    --accent: #4db6ff;
+    --good: #35d07f;
+    --bad: #ff5d5d;
+    --warn: #ffb64d;
+    --line: #2c3a4c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+    height: 100vh;
+    overflow: hidden;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  canvas { display: block; border-radius: 8px; background: linear-gradient(#101822, #0b1119); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    flex: 1 1 320px;
+    min-width: 310px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  .row label { width: 118px; color: var(--muted); font-weight: 600; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row .val { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #04121f; border-color: var(--accent); font-weight: 700; }
+  .readout { background: var(--panel-2); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .stat { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .stat:last-child { border-bottom: 0; }
+  .stat span:first-child { color: var(--muted); }
+  .stat .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+  .pill.good { background: rgba(53,208,127,.15); color: var(--good); }
+  .pill.warn { background: rgba(255,182,77,.15); color: var(--warn); }
+  .pill.bad  { background: rgba(255,93,93,.15); color: var(--bad); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .checks { display: flex; gap: 16px; margin: 8px 0 2px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  details.fine { margin: 12px 0 4px; }
+  details.fine summary {
+    cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); font-weight: 600; margin-bottom: 4px;
+  }
+  details.fine summary:hover { color: var(--accent); }
+  .story { font-size: 13px; color: var(--muted); margin-top: 12px; border-left: 3px solid var(--line); padding-left: 10px; }
+  .story b { color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="cv" width="900" height="780"></canvas>
+  </div>
+
+  <div class="panel">
+    <h1>Compensation chain — left-shoulder slip, downstream</h1>
+    <div class="hint">Why a slipped left triceps/lat line shows up as a tight <b>right</b> low back
+    (posterior oblique sling crosses sides), an arched lumbar (lower crossed), a pigeon-toed left foot
+    (hanging on an internally-rotated hip), and a chicken-cocked neck (upper crossed). Schematic.</div>
+
+    <h2>Chain engaged</h2>
+    <div class="row">
+      <label>Whole chain</label>
+      <input type="range" id="master" min="0" max="1" step="0.01" value="0">
+      <div class="val" id="masterVal">0%</div>
+    </div>
+
+    <div class="presets">
+      <button id="pNeutral" class="primary">Neutral</button>
+      <button id="pSlip">Shoulder only</button>
+      <button id="pYours">Your pattern</button>
+      <button id="pUnwind">Unwinding</button>
+    </div>
+
+    <details class="fine">
+      <summary>Fine control</summary>
+      <div class="row"><label>L shoulder slip</label><input type="range" id="slip" min="0" max="1" step="0.01" value="0"><div class="val" id="slipVal">0%</div></div>
+      <div class="row"><label>Lumbar arch</label><input type="range" id="arch" min="0" max="1" step="0.01" value="0"><div class="val" id="archVal">0%</div></div>
+      <div class="row"><label>R counter-twist</label><input type="range" id="twist" min="0" max="1" step="0.01" value="0"><div class="val" id="twistVal">0%</div></div>
+      <div class="row"><label>L hip int. rot.</label><input type="range" id="hip" min="0" max="1" step="0.01" value="0"><div class="val" id="hipVal">0%</div></div>
+      <div class="row"><label>Chicken neck</label><input type="range" id="neck" min="0" max="1" step="0.01" value="0"><div class="val" id="neckVal">0%</div></div>
+      <div class="hint">Slip loads the sling; the twist is the right QL/erectors holding you up over the
+      left leg you hang on; arch is the anterior pelvic tilt that follows; the neck cocks back to keep
+      the eyes level over a slumped thorax.</div>
+    </details>
+
+    <h2>Readout</h2>
+    <div class="readout">
+      <div class="stat"><span>Posterior oblique sling (L lat → R glute)</span><span class="pill good" id="slingPill">Loose</span></div>
+      <div class="stat"><span>Low-back load split (R / L)</span><span class="num" id="split">50 / 50</span></div>
+      <div class="stat"><span>Lumbar lordosis</span><span class="num" id="lordosis">30°</span></div>
+      <div class="stat"><span>L foot toe-in</span><span class="num" id="toein">0°</span></div>
+      <div class="stat"><span>Chicken index</span><span class="num" id="chicken">0%</span></div>
+    </div>
+
+    <h2>View</h2>
+    <div class="checks">
+      <label><input type="checkbox" id="showLabels" checked> Labels</label>
+      <label><input type="checkbox" id="showSling" checked> Slings</label>
+      <label><input type="checkbox" id="showXS" checked> Crossed-syndrome marks</label>
+    </div>
+    <div class="legend">
+      <span><i style="background:#d98f4a"></i>Loaded sling / tight</span>
+      <span><i style="background:#ff5d5d"></i>Overworked (tight)</span>
+      <span><i style="background:#4db6ff"></i>Switched-off (weak)</span>
+      <span><i style="background:#6a4db3"></i>Lat / fascia</span>
+    </div>
+
+    <div class="story" id="story">
+      <b>Neutral:</b> both diagonal slings idle, pelvis level, lumbar curve normal, head stacked over the
+      shoulders. The back view shows the posterior oblique slings — each lat crossing the thoracolumbar
+      fascia to the <i>opposite</i> glute. That crossing is why a left-shoulder problem lands on the right
+      side of your low back.
+    </div>
+  </div>
+
+<script>
+"use strict";
+/* Compensation chain — two linked figures.
+   LEFT figure: posterior (back) view. Back view preserves sides: the figure's left is the left of
+   the canvas. Shows the crossed posterior oblique sling (L lat -> thoracolumbar fascia -> R glute),
+   the right QL/erectors overworking, pelvis shifted over the left leg, left hip internally rotated
+   with a pigeon-toed footprint.
+   RIGHT figure: side (sagittal) view, facing left. Shows anterior pelvic tilt + lumbar hyperlordosis
+   (lower crossed), slumped thorax, and the forward-translated, chin-up "chicken" neck (upper crossed).
+   All geometry derives from layout(params); metrics derive from the same points. */
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const DPR = window.devicePixelRatio || 1;
+const W = 900, H = 780;
+cv.width = W * DPR; cv.height = H * DPR;
+cv.style.width = W + "px"; cv.style.height = H + "px";
+ctx.scale(DPR, DPR);
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const P = (x, y) => ({ x, y });
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/* ---------- parameters ---------- */
+const params = { slip: 0, arch: 0, twist: 0, hip: 0, neck: 0 };
+const WEIGHTS = { slip: 1.0, arch: 0.9, twist: 0.85, hip: 0.9, neck: 0.85 };
+const PRESETS = {
+  neutral: { slip: 0,    arch: 0,    twist: 0,    hip: 0,    neck: 0 },
+  slipOnly:{ slip: 0.90, arch: 0.08, twist: 0.12, hip: 0.08, neck: 0.10 },
+  yours:   { slip: 0.90, arch: 0.85, twist: 0.80, hip: 0.90, neck: 0.80 },
+  unwind:  { slip: 0.25, arch: 0.35, twist: 0.28, hip: 0.22, neck: 0.30 },
+};
+
+/* ---------- layout ---------- */
+function layout(p) {
+  const { slip: s, arch: a, twist: r, hip: h, neck: n } = p;
+  const L = { back: {}, side: {} };
+
+  /* ----- back view (figure centre x = 235, ground y = 742) ----- */
+  const B = L.back;
+  const shift = 10 * r + 7 * h;            // pelvis drifting LEFT, hanging over the left leg
+  const rDrop = 9 * r;                     // right hemipelvis dropping
+  B.pelvisC = P(235 - shift, 338 + rDrop * 0.3);
+  B.crestL = P(B.pelvisC.x - 44, 332 - rDrop * 0.35);
+  B.crestR = P(B.pelvisC.x + 44, 332 + rDrop);
+  B.sacrum = P(B.pelvisC.x, 358 + rDrop * 0.5);
+  B.hipL = P(B.pelvisC.x - 34, 376);
+  B.hipR = P(B.pelvisC.x + 34, 376 + rDrop * 0.8);
+
+  // spine: sacrum up to C7, side-bending right in the lumbar (convex left) and recentring above
+  B.spine = [
+    B.sacrum,
+    P(B.pelvisC.x + 2 + 6 * r, 300 + rDrop * 0.4),    // L3 — curve back toward midline
+    P(233 + 3 * r, 262),                               // T12/L1 (thoracolumbar junction)
+    P(232 - 2 * r, 206),                               // T6
+    P(233, 152),                                       // C7
+  ];
+  B.TL = B.spine[2];
+  B.neckTop = P(B.spine[4].x + 1, 128);
+  B.head = P(B.neckTop.x + 2 * n, 96); B.headR = 26;
+
+  // shoulders: left one slipped (lateral + down + protracted scapula)
+  B.shL = P(176 - 5 * s, 150 + 12 * s);
+  B.shR = P(290, 148 + 2 * r);
+  B.scapL = { c: P(200 - 9 * s, 186 + 10 * s), tilt: 0.18 * s };
+  B.scapR = { c: P(266, 184), tilt: 0 };
+
+  // legs: left knee pulled medial with hip IR, feet at ground
+  B.kneeL = P(B.hipL.x + 2 + 9 * h, 528);
+  B.kneeR = P(B.hipR.x - 2, 528);
+  B.ankL = P(B.kneeL.x + 2 + 4 * h, 676);
+  B.ankR = P(B.kneeR.x - 2, 676);
+  B.footAngL = 0.42 * h;                  // pigeon toe: left toe tip (local -y) swings toward midline (+x) under positive canvas rotation
+  B.footAngR = 0.06 * r;
+
+  // posterior oblique slings: lat origin (below shoulder) -> TL fascia -> opposite glute
+  B.latL = P(B.shL.x + 12, B.shL.y + 26);
+  B.latR = P(B.shR.x - 12, B.shR.y + 26);
+  B.gluteL = P(B.hipL.x + 6, B.hipL.y - 6);
+  B.gluteR = P(B.hipR.x - 6, B.hipR.y - 6);
+  B.slingMain = [B.latL, P(B.TL.x + 4, B.TL.y + 2), B.gluteR, P(B.kneeR.x + 8, B.kneeR.y - 30)];
+  B.slingOff  = [B.latR, P(B.TL.x - 4, B.TL.y + 2), B.gluteL];
+  const len = dist(B.latL, B.slingMain[1]) + dist(B.slingMain[1], B.gluteR);
+  if (layout.L0 === undefined && s === 0 && r === 0 && h === 0) layout.L0 = len;
+  const L0 = layout.L0 || len;
+  B.slingTension = clamp01((len / L0 - 1) * 8 + 0.32 * s + 0.30 * r);
+  B.qlTightR = clamp01(0.2 * s + 0.9 * r);
+
+  /* ----- side view (figure centre x ≈ 650, facing LEFT; front = smaller x) ----- */
+  const S = L.side;
+  S.ank = P(652, 700);
+  S.knee = P(648, 562);
+  S.hip = P(646 + 7 * a, 424);            // hip/butt drifts back as the pelvis tips forward
+  const tilt = 0.21 * a;                  // anterior pelvic tilt
+  S.asis = P(S.hip.x - 26 * Math.cos(tilt) + 0, S.hip.y - 10 + 26 * Math.sin(tilt) * 0.9);
+  S.psis = P(S.hip.x + 22 * Math.cos(tilt), S.hip.y - 14 - 22 * Math.sin(tilt));
+  S.spine = [
+    P(S.hip.x + 6, S.hip.y - 12),                       // sacral base
+    P(S.hip.x - 2 - 13 * a, 368),                       // L3 — lordosis bows forward
+    P(646 - 6 * a, 330),                                // T12
+    P(640 + 9 * a, 288),                                // T8 — thorax slumps back
+    P(636 + 11 * a, 248),                               // T4
+    P(638 + 6 * a, 222),                                // C7
+  ];
+  S.c7 = S.spine[5];
+  S.headC = P(S.c7.x - 4 - 20 * n, 184 - 2 * a); S.headR = 24;
+  S.headTilt = -0.30 * n;                 // chin up, occiput back — the chicken cock
+  S.neckPts = [S.c7, P(S.c7.x - 4 - 8 * n, 206), P(S.headC.x + 6, S.headC.y + 16)];
+  S.chicken = clamp01(n * 1.05);
+  S.lordosis = 30 + 27 * a;
+  S.fwdHead = (S.c7.x - S.headC.x) * 0.28;             // schematic cm
+  return L;
+}
+layout.L0 = undefined;
+layout({ slip: 0, arch: 0, twist: 0, hip: 0, neck: 0 }); // prime neutral sling length
+
+function metrics(L) {
+  return {
+    sling: L.back.slingTension,
+    splitR: 50 + Math.round(28 * L.back.qlTightR),
+    lordosis: Math.round(L.side.lordosis),
+    toein: Math.round(L.back.footAngL * 180 / Math.PI),
+    chicken: Math.round(L.side.chicken * 100),
+  };
+}
+
+/* ---------- helpers ---------- */
+function smooth(pts, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1) * (pts.length - 1);
+    const k = Math.min(pts.length - 2, Math.floor(t));
+    const u = t - k;
+    const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];
+    const cr = (A, Bv, C, D) => 0.5 * ((2 * Bv) + (-A + C) * u + (2 * A - 5 * Bv + 4 * C - D) * u * u + (-A + 3 * Bv - 3 * C + D) * u * u * u);
+    out.push(P(cr(p0.x, p1.x, p2.x, p3.x), cr(p0.y, p1.y, p2.y, p3.y)));
+  }
+  return out;
+}
+function stroke(pts, w, col, dash) {
+  const s = smooth(pts, 26);
+  ctx.beginPath();
+  s.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+  if (dash) ctx.setLineDash(dash);
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = "butt";
+}
+function limb(a, b, w, col) { stroke([a, b], w, col); }
+function dot(p, r2, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, r2, 0, Math.PI * 2); ctx.fill(); }
+function glow(p, r2, col, alpha) {
+  const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, r2);
+  g.addColorStop(0, col.replace("ALPHA", alpha)); g.addColorStop(1, col.replace("ALPHA", 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r2, 0, Math.PI * 2); ctx.fill();
+}
+const RED = "rgba(255,93,93,ALPHA)", BLUE = "rgba(77,182,255,ALPHA)";
+function labelAt(text, ax, ay, lx, ly, color) {
+  ctx.strokeStyle = "rgba(143,163,184,.5)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(lx, ly); ctx.stroke();
+  ctx.fillStyle = color || "#c7d4e2";
+  ctx.font = "12px Segoe UI, system-ui, sans-serif";
+  ctx.textAlign = lx < ax ? "right" : "left"; ctx.textBaseline = "middle";
+  ctx.fillText(text, lx + (lx < ax ? -4 : 4), ly);
+  ctx.textAlign = "left";
+}
+
+/* ---------- scene ---------- */
+const BODY = "#5b6b7d", BODY2 = "#49596b";
+
+function drawBack(L, m) {
+  const B = L.back;
+  // floor
+  ctx.strokeStyle = "rgba(143,163,184,.25)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(60, 742); ctx.lineTo(420, 742); ctx.stroke();
+
+  // footprints (standing-on-glass view: toe end points up-canvas)
+  const foot = (ank, ang, pigeon) => {
+    ctx.save(); ctx.translate(ank.x, 718); ctx.rotate(ang);
+    ctx.fillStyle = pigeon ? "rgba(255,182,77,.55)" : "rgba(143,163,184,.35)";
+    ctx.beginPath(); ctx.ellipse(0, -16, 11, 24, 0, 0, Math.PI * 2); ctx.fill();   // sole
+    ctx.beginPath(); ctx.ellipse(0, 8, 9, 9, 0, 0, Math.PI * 2); ctx.fill();       // heel
+    ctx.strokeStyle = pigeon ? "#ffb64d" : "rgba(143,163,184,.6)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, -34); ctx.stroke();          // toe direction
+    ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(-4, -27); ctx.moveTo(0, -34); ctx.lineTo(4, -27); ctx.stroke();
+    ctx.restore();
+  };
+  foot(B.ankL, B.footAngL, B.footAngL > 0.1);
+  foot(B.ankR, B.footAngR, false);
+
+  // legs
+  limb(B.hipL, B.kneeL, 15, BODY); limb(B.kneeL, B.ankL, 12, BODY);
+  limb(B.hipR, B.kneeR, 15, BODY2); limb(B.kneeR, B.ankR, 12, BODY2);
+  // hip IR arc on the left thigh
+  if (B.footAngL > 0.06) {
+    const mid = P((B.hipL.x + B.kneeL.x) / 2, (B.hipL.y + B.kneeL.y) / 2);
+    ctx.strokeStyle = "#ffb64d"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(mid.x, mid.y, 20, -0.4, 1.9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mid.x + 20 * Math.cos(1.9), mid.y + 20 * Math.sin(1.9));
+    ctx.lineTo(mid.x + 20 * Math.cos(1.9) - 7, mid.y + 20 * Math.sin(1.9) - 2);
+    ctx.lineTo(mid.x + 20 * Math.cos(1.9) - 1, mid.y + 20 * Math.sin(1.9) - 8);
+    ctx.closePath(); ctx.fillStyle = "#ffb64d"; ctx.fill();
+  }
+
+  // pelvis
+  ctx.fillStyle = "#6a7a8d";
+  ctx.beginPath();
+  ctx.moveTo(B.crestL.x, B.crestL.y);
+  ctx.quadraticCurveTo(B.pelvisC.x, B.crestL.y - 10, B.crestR.x, B.crestR.y);
+  ctx.lineTo(B.hipR.x + 6, B.hipR.y);
+  ctx.quadraticCurveTo(B.pelvisC.x, B.sacrum.y + 26, B.hipL.x - 6, B.hipL.y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.lineWidth = 1; ctx.stroke();
+  // glute mounds — the right one is the sling's anchor and warms up with it
+  ctx.fillStyle = "#627285";
+  ctx.beginPath(); ctx.ellipse(B.pelvisC.x - 20, B.sacrum.y + 10, 22, 16, 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = m.sling > 0.1 ? `rgba(217,143,74,${0.35 + 0.35 * m.sling})` : "#627285";
+  ctx.beginPath(); ctx.ellipse(B.pelvisC.x + 20, B.sacrum.y + 10 + 3 * (B.crestR.y - 332), 22, 16, -0.1, 0, Math.PI * 2); ctx.fill();
+  // crest line to show the drop
+  stroke([B.crestL, P(B.pelvisC.x, B.crestL.y - 4), B.crestR], 2, "rgba(231,238,246,.5)", [3, 3]);
+
+  // torso mass
+  ctx.fillStyle = "#3c4a5c";
+  ctx.beginPath();
+  ctx.moveTo(B.shL.x - 10, B.shL.y + 2);
+  ctx.quadraticCurveTo(B.spine[3].x - 60, 240, B.crestL.x + 4, B.crestL.y - 2);
+  ctx.lineTo(B.crestR.x - 4, B.crestR.y - 2);
+  ctx.quadraticCurveTo(B.spine[3].x + 62, 238, B.shR.x + 10, B.shR.y + 2);
+  ctx.quadraticCurveTo(B.neckTop.x, B.shR.y - 16, B.shL.x - 10, B.shL.y + 2);
+  ctx.closePath(); ctx.fill();
+
+  // arms hanging — the slipped left one sits lower and drifts medial with the shoulder
+  const s2 = params.slip;
+  const elbowL = P(B.shL.x - 8 + 7 * s2, B.shL.y + 112);
+  const wristL = P(elbowL.x + 3 + 5 * s2, B.shL.y + 224);
+  limb(B.shL, elbowL, 12, BODY); limb(elbowL, wristL, 10, BODY); dot(wristL, 7, BODY);
+  const elbowR = P(B.shR.x + 8, B.shR.y + 112);
+  const wristR = P(elbowR.x - 3, B.shR.y + 224);
+  limb(B.shR, elbowR, 12, BODY2); limb(elbowR, wristR, 10, BODY2); dot(wristR, 7, BODY2);
+
+  // lats (faint sheets to the sacrum/TL fascia)
+  ctx.fillStyle = "rgba(106,77,179,.20)";
+  ctx.beginPath(); ctx.moveTo(B.latL.x, B.latL.y);
+  ctx.quadraticCurveTo(B.TL.x - 44, B.TL.y - 20, B.sacrum.x - 8, B.sacrum.y);
+  ctx.lineTo(B.TL.x, B.TL.y - 44); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(B.latR.x, B.latR.y);
+  ctx.quadraticCurveTo(B.TL.x + 44, B.TL.y - 20, B.sacrum.x + 8, B.sacrum.y);
+  ctx.lineTo(B.TL.x, B.TL.y - 44); ctx.closePath(); ctx.fill();
+  // thoracolumbar fascia diamond
+  ctx.fillStyle = `rgba(217,143,74,${0.18 + 0.4 * m.sling})`;
+  ctx.beginPath();
+  ctx.moveTo(B.TL.x, B.TL.y - 26); ctx.lineTo(B.TL.x + 20, B.TL.y);
+  ctx.lineTo(B.TL.x, B.TL.y + 30); ctx.lineTo(B.TL.x - 20, B.TL.y);
+  ctx.closePath(); ctx.fill();
+
+  // spine + neck + head
+  stroke(B.spine, 7, "#8c9aa9");
+  smooth(B.spine, 9).forEach(q => dot(q, 2.4, "#c9d4df"));
+  limb(B.spine[4], B.neckTop, 9, BODY);
+  dot(B.head, B.headR, "#5b6b7d");
+  ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(B.head.x, B.head.y, B.headR, 0, Math.PI * 2); ctx.stroke();
+
+  // shoulders + scapulae
+  limb(P(B.shL.x, B.shL.y), P(B.shR.x, B.shR.y), 10, BODY);
+  const scap = (sc2, slipped) => {
+    ctx.save(); ctx.translate(sc2.c.x, sc2.c.y); ctx.rotate(sc2.tilt);
+    ctx.fillStyle = slipped ? "rgba(255,182,77,.5)" : "rgba(201,212,223,.35)";
+    ctx.beginPath(); ctx.moveTo(-14, -18); ctx.lineTo(14, -14); ctx.lineTo(2, 22); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  };
+  scap(B.scapL, params.slip > 0.3); scap(B.scapR, false);
+
+  // right QL / erector overwork glow
+  if (B.qlTightR > 0.05) {
+    glow(P(B.TL.x + 26, B.TL.y + 34), 40, RED, (0.12 + 0.4 * B.qlTightR).toFixed(2));
+    glow(P(B.TL.x + 20, B.TL.y - 10), 30, RED, (0.08 + 0.3 * B.qlTightR).toFixed(2));
+  }
+
+  // slings
+  if (ui.showSling.checked) {
+    const tcol = m.sling > 0.66 ? "#ff5d5d" : (m.sling > 0.33 ? "#ffb64d" : "#d98f4a");
+    stroke(B.slingOff, 2, "rgba(217,143,74,.30)", [5, 4]);                 // idle opposite sling
+    stroke(B.slingMain, 3 + 2.5 * m.sling, tcol);                          // the loaded one
+    dot(B.latL, 4, tcol); dot(B.gluteR, 4, tcol);
+  }
+
+  ctx.fillStyle = "rgba(143,163,184,.8)";
+  ctx.font = "12px Segoe UI, system-ui, sans-serif";
+  ctx.fillText("BACK VIEW — crossed sling", 118, 36);
+}
+
+function drawSide(L, m) {
+  const S = L.side;
+  ctx.strokeStyle = "rgba(143,163,184,.25)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(500, 742); ctx.lineTo(860, 742); ctx.stroke();
+
+  // plumb line from the ankle
+  ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(143,163,184,.4)";
+  ctx.beginPath(); ctx.moveTo(S.ank.x, 742); ctx.lineTo(S.ank.x, 120); ctx.stroke(); ctx.setLineDash([]);
+
+  // leg + foot (facing left)
+  limb(S.hip, S.knee, 16, BODY); limb(S.knee, S.ank, 13, BODY);
+  ctx.fillStyle = BODY;
+  ctx.beginPath(); ctx.roundRect(S.ank.x - 34, 700, 46, 14, 6); ctx.fill();
+
+  // pelvis wedge (ASIS front-left, PSIS back-right)
+  ctx.fillStyle = "#6a7a8d";
+  ctx.beginPath();
+  ctx.moveTo(S.asis.x, S.asis.y);
+  ctx.lineTo(S.psis.x, S.psis.y);
+  ctx.lineTo(S.hip.x + 12, S.hip.y + 16);
+  ctx.lineTo(S.hip.x - 14, S.hip.y + 14);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(231,238,246,.5)"; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(S.asis.x, S.asis.y); ctx.lineTo(S.psis.x, S.psis.y); ctx.stroke(); ctx.setLineDash([]);
+
+  // torso mass behind the spine curve
+  const sp = smooth(S.spine, 30);
+  ctx.fillStyle = "#3c4a5c";
+  ctx.beginPath();
+  ctx.moveTo(S.hip.x + 16, S.hip.y + 10);
+  sp.forEach(q => ctx.lineTo(q.x + 20, q.y));
+  ctx.lineTo(S.c7.x + 10, S.c7.y - 8);
+  for (let i = sp.length - 1; i >= 0; i--) ctx.lineTo(sp[i].x - 24 - 6 * params.arch * Math.sin(i / sp.length * Math.PI), sp[i].y);
+  ctx.closePath(); ctx.fill();
+
+  // spine + vertebrae
+  stroke(S.spine, 7, "#8c9aa9");
+  smooth(S.spine, 12).forEach(q => dot(q, 2.4, "#c9d4df"));
+
+  // neck + head with chicken tilt
+  stroke(S.neckPts, 9, BODY);
+  // near-side arm, drifting back as the thorax slumps
+  const sho = P(S.c7.x + 2, S.c7.y + 16);
+  const elb = P(sho.x + 8 + 8 * params.arch, sho.y + 80);
+  const wri = P(elb.x + 2 + 6 * params.arch, elb.y + 70);
+  limb(sho, elb, 12, BODY2); limb(elb, wri, 10, BODY2); dot(wri, 6, BODY2); dot(sho, 8, BODY);
+  ctx.save();
+  ctx.translate(S.headC.x, S.headC.y); ctx.rotate(S.headTilt);
+  ctx.fillStyle = "#5b6b7d";
+  ctx.beginPath(); ctx.arc(0, 0, S.headR, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.stroke();
+  dot(P(-10, -6), 2.6, "#e7eef6");                                   // eye (facing left)
+  ctx.strokeStyle = "#8c9aa9"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-S.headR, 2); ctx.lineTo(-S.headR - 7, 4); ctx.stroke();   // nose
+  if (S.chicken > 0.72) {                                            // full chicken: beak + comb
+    ctx.fillStyle = "#ffb64d";
+    ctx.beginPath(); ctx.moveTo(-S.headR + 2, 0); ctx.lineTo(-S.headR - 14, 6); ctx.lineTo(-S.headR + 2, 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ff5d5d";
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(-8 + k * 8, -S.headR + 1, 5, Math.PI, 0); ctx.fill(); }
+  }
+  ctx.restore();
+
+  // crossed-syndrome marks
+  if (ui.showXS.checked) {
+    const A = params.arch, N = params.neck;
+    // lower crossed: tight lumbar erectors (back) + hip flexors (front); weak glutes + abs
+    glow(P(S.spine[1].x + 22, S.spine[1].y + 6), 30, RED, (0.1 + 0.4 * A).toFixed(2));
+    glow(P(S.asis.x - 6, S.asis.y + 26), 26, RED, (0.1 + 0.4 * A).toFixed(2));
+    glow(P(S.hip.x + 22, S.hip.y + 26), 26, BLUE, (0.08 + 0.35 * A).toFixed(2));
+    glow(P(S.asis.x - 2, S.asis.y - 34), 24, BLUE, (0.08 + 0.35 * A).toFixed(2));
+    // upper crossed: tight suboccipitals/upper traps (back of neck); weak deep neck flexors (front)
+    glow(P(S.c7.x + 10, S.c7.y - 10), 24, RED, (0.1 + 0.4 * N).toFixed(2));
+    glow(P(S.headC.x + 2, S.headC.y + 26), 20, BLUE, (0.08 + 0.35 * N).toFixed(2));
+    // jaw: forward head changes the mandible's rest position — TMJ load, face tone
+    glow(P(S.headC.x + 4, S.headC.y + S.headR - 4), 15, RED, (0.05 + 0.32 * N).toFixed(2));
+  }
+
+  ctx.fillStyle = "rgba(143,163,184,.8)";
+  ctx.font = "12px Segoe UI, system-ui, sans-serif";
+  ctx.fillText("SIDE VIEW — arch + chicken neck", 606, 36);
+}
+
+function draw() {
+  const L = layout(params);
+  const m = metrics(L);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(44,58,76,.9)";
+  ctx.beginPath(); ctx.moveTo(462, 24); ctx.lineTo(462, 756); ctx.stroke();
+
+  drawBack(L, m);
+  drawSide(L, m);
+
+  if (ui.showLabels.checked) {
+    const B = L.back, S = L.side;
+    labelAt("slipped L shoulder", B.shL.x - 6, B.shL.y, 60, 96, "#ffb64d");
+    if (ui.showSling.checked) labelAt("post. oblique sling", B.TL.x + 2, B.TL.y - 2, 400, 180, "#eab086");
+    labelAt("thoracolumbar fascia", B.TL.x - 16, B.TL.y + 10, 56, 282, "#b19ae0");
+    if (B.qlTightR > 0.15) labelAt("tight R QL / erectors", B.TL.x + 30, B.TL.y + 36, 404, 300, "#ff8a8a");
+    labelAt("R glute (sling anchor)", B.gluteR.x + 2, B.gluteR.y + 4, 404, 420, "#eab086");
+    if (B.footAngL > 0.1) labelAt("L hip int. rot. → pigeon toe", B.ankL.x - 6, 700, 56, 648, "#ffb64d");
+    labelAt("ant. pelvic tilt", S.asis.x - 2, S.asis.y + 2, 508, 452, "#ff8a8a");
+    labelAt("lumbar arch", S.spine[1].x - 8, S.spine[1].y, 516, 360, "#ff8a8a");
+    if (S.chicken > 0.2) labelAt("chicken neck", S.headC.x - S.headR - 6, S.headC.y - 8, 520, 130, "#ffb64d");
+    if (ui.showXS.checked && S.chicken > 0.3) labelAt("TMJ / jaw rest shifts", S.headC.x + 6, S.headC.y + S.headR - 2, 772, 148, "#ff8a8a");
+  }
+
+  ctx.fillStyle = "rgba(143,163,184,.7)";
+  ctx.font = "11px Segoe UI, system-ui, sans-serif";
+  ctx.fillText("schematic — crossed slings & crossed syndromes", 14, H - 10);
+  updatePanel(m);
+}
+
+/* ---------- panel wiring ---------- */
+const ui = {};
+["master", "slip", "arch", "twist", "hip", "neck", "showLabels", "showSling", "showXS"].forEach(id => ui[id] = document.getElementById(id));
+const vals = { master: masterVal, slip: slipVal, arch: archVal, twist: twistVal, hip: hipVal, neck: neckVal };
+const FINE = ["slip", "arch", "twist", "hip", "neck"];
+
+function setParams(p, masterShown) {
+  Object.assign(params, p);
+  FINE.forEach(k => { ui[k].value = params[k]; vals[k].textContent = Math.round(params[k] * 100) + "%"; });
+  if (masterShown !== undefined) { ui.master.value = masterShown; vals.master.textContent = Math.round(masterShown * 100) + "%"; }
+  draw();
+}
+ui.master.addEventListener("input", () => {
+  const t = +ui.master.value, p = {};
+  FINE.forEach(k => p[k] = t * WEIGHTS[k]);
+  setParams(p, t);
+});
+FINE.forEach(k => ui[k].addEventListener("input", () => {
+  params[k] = +ui[k].value;
+  vals[k].textContent = Math.round(params[k] * 100) + "%";
+  draw();
+}));
+["showLabels", "showSling", "showXS"].forEach(k => ui[k].addEventListener("change", draw));
+
+let anim = null;
+function animateTo(target, masterShown) {
+  cancelAnimationFrame(anim);
+  const from = { ...params }, fromM = +ui.master.value;
+  const t0 = performance.now(), dur = 800;
+  const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const step = now => {
+    const u = ease(clamp01((now - t0) / dur));
+    const p = {};
+    for (const k in target) p[k] = lerp(from[k], target[k], u);
+    setParams(p, lerp(fromM, masterShown, u));
+    if (u < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+
+const STORIES = {
+  neutral: "<b>Neutral:</b> both diagonal slings idle, pelvis level, lumbar curve normal, head stacked over the shoulders. Each lat crosses the thoracolumbar fascia to the <i>opposite</i> glute — that crossing is why a left-shoulder problem lands on the right side of your low back.",
+  slipOnly: "<b>Shoulder only:</b> the slip arrives first. The left lat line is already pre-loading the sling (watch the fascia diamond warm up) but the body hasn't reshaped yet. This is the window where fixing the shoulder costs the least.",
+  yours: "<b>Your pattern:</b> hanging on top of the internally-rotated left hip pigeon-toes the foot; the right QL and erectors overwork holding the trunk up — tight low back, worse on the right, opposite the shoulder. The pelvis tips forward into the arch (lower crossed) and the head cocks back to level the eyes (upper crossed). Full chicken.",
+  unwind: "<b>Unwinding:</b> shoulder released, sling unloading, right-side guarding easing, foot tracking out, arch and neck settling. The order matters — the downstream pieces relax only after the upstream pull is gone.",
+};
+document.getElementById("pNeutral").onclick = () => { story.innerHTML = STORIES.neutral;  animateTo(PRESETS.neutral, 0); };
+document.getElementById("pSlip").onclick    = () => { story.innerHTML = STORIES.slipOnly; animateTo(PRESETS.slipOnly, 0.2); };
+document.getElementById("pYours").onclick   = () => { story.innerHTML = STORIES.yours;    animateTo(PRESETS.yours, 0.9); };
+document.getElementById("pUnwind").onclick  = () => { story.innerHTML = STORIES.unwind;   animateTo(PRESETS.unwind, 0.28); };
+
+function updatePanel(m) {
+  const sp = slingPill;
+  if (m.sling > 0.66)      { sp.textContent = "Overloaded"; sp.className = "pill bad"; }
+  else if (m.sling > 0.33) { sp.textContent = "Loaded";     sp.className = "pill warn"; }
+  else                     { sp.textContent = "Loose";      sp.className = "pill good"; }
+  split.textContent = m.splitR + " / " + (100 - m.splitR);
+  split.style.color = m.splitR > 68 ? "var(--bad)" : (m.splitR > 56 ? "var(--warn)" : "var(--good)");
+  lordosis.textContent = m.lordosis + "°";
+  lordosis.style.color = m.lordosis > 48 ? "var(--bad)" : (m.lordosis > 38 ? "var(--warn)" : "var(--good)");
+  toein.textContent = m.toein + "°";
+  toein.style.color = m.toein > 15 ? "var(--bad)" : (m.toein > 6 ? "var(--warn)" : "var(--good)");
+  chicken.textContent = m.chicken >= 75 ? m.chicken + "% — full chicken" : m.chicken + "%";
+  chicken.style.color = m.chicken > 70 ? "var(--bad)" : (m.chicken > 35 ? "var(--warn)" : "var(--good)");
+}
+
+draw();
+</script>
+</body>
+</html>
